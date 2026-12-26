@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Prism Image Studio
+Comment=Self-hosted FLUX.2 Klein image studio
+Exec=/usr/bin/image-studio
+Icon=image-studio
+Terminal=false
+Categories=Graphics;Photography;
+StartupNotify=true

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+URL="${IMAGE_STUDIO_URL:-http://127.0.0.1:3000}"
+
+if [ -d /run/systemd/system ]; then
+  systemctl start image-studio.service >/dev/null 2>&1 || true
+fi
+
+if command -v xdg-open >/dev/null 2>&1; then
+  xdg-open "$URL" >/dev/null 2>&1 &
+else
+  printf 'Image Studio is available at %s\n' "$URL"
+fi

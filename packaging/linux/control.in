@@ -1,0 +1,19 @@
+Package: image-studio
+Version: __VERSION__
+Section: graphics
+Priority: optional
+Architecture: amd64
+Maintainer: Mainuddin Mahmud <mainuddin.mahmud@g.bracu.ac.bd>
+Installed-Size: __INSTALLED_SIZE__
+Depends: libc6, libstdc++6, libgcc-s1, ca-certificates, python3
+Recommends: xdg-utils
+Description: Self-hosted Prism Image Studio web UI
+ Prism Image Studio is a Next.js web client for the FLUX.2 Klein
+ image generation backend. This package bundles the production
+ frontend, a Node.js runtime, the backend source and a systemd service
+ that serves the UI on http://127.0.0.1:3000.
+ .
+ Image generation itself requires either an Apple Silicon Mac running
+ the MLX backend or an NVIDIA CUDA GPU host. On other machines the UI
+ runs in discovery-failed mode until a backend is configured with
+ NEXT_PUBLIC_BACKEND_URL.

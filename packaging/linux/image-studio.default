@@ -1,0 +1,5 @@
+# Prism Image Studio runtime configuration.
+# Point this at a running backend (Apple MLX or CUDA GPU) to enable generation.
+NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+PORT=3000
+HOSTNAME=127.0.0.1

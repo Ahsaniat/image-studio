@@ -1,0 +1,25 @@
+[Unit]
+Description=Prism Image Studio web UI
+Documentation=https://github.com/PrismML-Eng/image-studio
+After=network.target
+
+[Service]
+Type=simple
+User=image-studio
+Group=image-studio
+WorkingDirectory=/opt/image-studio/app
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+Environment=NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+EnvironmentFile=-/etc/default/image-studio
+ExecStart=/opt/image-studio/node/bin/node /opt/image-studio/app/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

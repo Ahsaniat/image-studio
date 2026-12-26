@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+
+if ! getent group image-studio >/dev/null 2>&1; then
+  addgroup --system image-studio
+fi
+
+if ! getent passwd image-studio >/dev/null 2>&1; then
+  adduser --system --ingroup image-studio --home /opt/image-studio --no-create-home --shell /usr/sbin/nologin image-studio
+fi
+
+chown -R image-studio:image-studio /opt/image-studio/app
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable image-studio.service || true
+  systemctl restart image-studio.service || true
+fi
+
+exit 0

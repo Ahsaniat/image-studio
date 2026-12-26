@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "purge" ]; then
+  if getent passwd image-studio >/dev/null 2>&1; then
+    deluser --system image-studio >/dev/null 2>&1 || true
+  fi
+  if getent group image-studio >/dev/null 2>&1; then
+    delgroup --system image-studio >/dev/null 2>&1 || true
+  fi
+fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

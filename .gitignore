@@ -19,3 +19,5 @@ apple/build-derived*/
 apple/.DerivedData/
 !apple/**/*.png
 !frontend/app/*.png
+dist/
+packaging/linux/.cache/
