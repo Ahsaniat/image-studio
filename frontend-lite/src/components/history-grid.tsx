@@ -1,4 +1,4 @@
-import { History as HistoryIcon, Trash2 } from "lucide-react";
+import { History as HistoryIcon, Trash2 } from "@/components/icons";
 import type { HistoryEntry } from "@/lib/use-history";
 import { resolutionById } from "@/lib/resolutions";
 import { cn } from "@/lib/utils";

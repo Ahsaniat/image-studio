@@ -19,24 +19,29 @@ bundled into a single `.mjs` file.
 | UI runtime | Next.js 16 App Router + React 19 | Vite 7 + React 19 SPA |
 | Server | Next standalone server + `app/api/*` routes | Hono in one 35 KB `index.mjs` (static files + `/api` proxy) |
 | Styling | Tailwind v4 via PostCSS | Tailwind v4 via `@tailwindcss/vite` (same `globals.css`) |
-| Fonts | `next/font/google` (build-time download) | the same 14 woff2 files self-hosted under `/fonts` |
+| Fonts | `next/font/google` (build-time download) | 3 Latin woff2 subsets self-hosted under `/fonts` (~56 KB) |
 | Theme switching | `next-themes` | a ~50-line React context + `localStorage` key `bonsai-theme` |
 | Navigation | `next/link` | plain `<a href="/">` |
+| Icons | `lucide-react` (~50 MB installed) | 10 inline SVG icons in `components/icons.tsx` (Lucide-derived), dependency removed |
 | Moderation | `bad-words` in client and Next route | `bad-words` only in the Hono server; client only blocks empty prompts |
 | Runtime dependencies | `next`, `react`, `react-dom`, radix, lucide, etc. in 51 MB `node_modules` | none: client is static files, server is one bundled file |
-| Build output | `.next/standalone` ~54 MB | `dist/` ~564 KB + `dist-server/index.mjs` ~35 KB |
-| Page JS + CSS | 759 KB raw / 223 KB gzip, 10 files | ~303 KB raw / ~92 KB gzip, 2 files |
-| Source `node_modules` | 710 MB | 162 MB (build-only, not installed) |
+| Build output | `.next/standalone` ~54 MB | `dist/` ~408 KB + `dist-server/index.mjs` ~35 KB |
+| Page JS + CSS | 759 KB raw / 223 KB gzip, 10 files | ~294 KB raw / ~88.4 KB gzip, 2 files |
+| Source `node_modules` | 710 MB | 125 MB (build-only, not installed) |
 
 Why the old tree was 710 MB: `next` and its SWC compiler binaries,
 `eslint-config-next`/ESLint, TypeScript, PostCSS/Tailwind, vitest and
 `lucide-react`'s full icon source tree. React and ReactDOM themselves are only
 a few MB (`react-dom` is ~7 MB installed). The lite tree keeps only Vite,
 esbuild, Tailwind, TypeScript and the React build tooling, and none of it ships
-at runtime.
+at runtime. After cleanup, `frontend-lite/package.json` has 7 runtime
+dependencies (`react`, `react-dom`, `hono`, `bad-words`, `clsx`,
+`tailwind-merge`, `class-variance-authority`); unused Radix packages, the
+unused `card`/`collapsible` components, unused brand SVGs and non-Latin font
+subsets were removed.
 
 The client bundle is still real React 19, not Preact or vanilla JS: the
-existing components work unchanged, and 85 KB gzipped is small enough that
+existing components work unchanged, and ~81 KB gzipped is small enough that
 swapping React for Preact would save only ~35 KB more at the cost of
 compatibility risk with radix/lucide. If that last ~35 KB matters, aliasing
 `react`/`react-dom` to `preact/compat` in `vite.config.ts` is the next step.
@@ -99,4 +104,7 @@ multi-minute CPU renders are not cut off at undici's 5-minute headers timeout.
   `BACKEND_URL` from `/etc/default/image-studio`
 
 With the bundled Node binary the installed UI is about 120 MB (down from
-259 MB); if a host Node is used instead, the installed UI is under 1 MB.
+259 MB); if a host Node is used instead, the installed UI is under 0.5 MB.
+The legacy `frontend/node_modules` (~710 MB) and `frontend/.next` (~61 MB)
+build artifacts are no longer needed for the Linux build and were moved to the
+trash; only the upstream source remains.

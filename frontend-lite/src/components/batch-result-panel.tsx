@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Download, LoaderCircle, Share2 } from "lucide-react";
+import { Download, LoaderCircle, Share2 } from "@/components/icons";
 import type { HistoryEntry } from "@/lib/use-history";
 import { resolutionById } from "@/lib/resolutions";
 import { Alert, AlertDescription } from "@/components/ui/alert";

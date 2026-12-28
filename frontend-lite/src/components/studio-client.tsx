@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Dice5, LoaderCircle, X } from "lucide-react";
+import { ChevronDown, Dice5, LoaderCircle, X } from "@/components/icons";
 import {
   MODEL_FAMILIES,
   backendFor,
