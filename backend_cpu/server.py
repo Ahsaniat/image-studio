@@ -24,6 +24,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from backend_cpu.model_store import ModelDownloader, model_installed
 from backend_cpu.pipeline import DEFAULT_GUIDANCE, DEFAULT_STEPS, generate
 
 logging.basicConfig(
@@ -37,6 +38,8 @@ DEFAULT_MAX_SEQUENCE_LENGTH = 512
 
 CPU_BACKENDS = ("bonsai-ternary-mlx", "bonsai-ternary-cpu")
 ALIASES = {"bonsai-ternary-mlx": "bonsai-ternary-mlx", "bonsai-ternary-cpu": "bonsai-ternary-mlx"}
+
+_downloader = ModelDownloader()
 
 
 def _model_dir() -> str:
@@ -99,7 +102,11 @@ class CompareRequest(BaseModel):
 async def lifespan(app: FastAPI):
     app.state.lock = asyncio.Lock()
     app.state.prompt_cache = {}
-    log.info("CPU backend ready model_dir=%s trim_prompt=%s", _model_dir(), _trim_prompt())
+    installed = model_installed(_model_dir())
+    log.info(
+        "CPU backend ready model_dir=%s trim_prompt=%s model_installed=%s",
+        _model_dir(), _trim_prompt(), installed,
+    )
     yield
 
 
@@ -108,15 +115,20 @@ app = FastAPI(lifespan=lifespan)
 
 def _backends_payload() -> dict:
     model_dir = Path(_model_dir())
-    healthy = (model_dir / "transformer-packed-mflux" / "diffusion_pytorch_model.safetensors").is_file()
+    healthy = model_installed(model_dir)
+    status = _downloader.status(model_dir)
+    reason = None
+    if not healthy:
+        reason = "model_downloading" if status.get("downloading") else "model_missing"
     return {
         "kind": "mlx",  # the frontend understands the local (non-remote) kind as "mlx"
         "supported_families": ["bonsai-ternary"],
         "default_family": "bonsai-ternary",
         "healthy": healthy,
-        "reason": None if healthy else "model_missing",
+        "reason": reason,
         "cpu": True,
         "model_dir": str(model_dir),
+        "model_installed": healthy,
     }
 
 
@@ -127,12 +139,28 @@ async def get_backends(force_disable: bool = False) -> dict:
 
 @app.get("/healthz")
 async def healthz() -> dict:
-    return {"ok": _backends_payload()["healthy"]}
+    return {"ok": True, "model_installed": model_installed(_model_dir()), "cpu": True}
 
 
 @app.get("/health")
 async def health() -> dict:
-    return {"ok": _backends_payload()["healthy"], "cpu": True}
+    installed = model_installed(_model_dir())
+    return {"ok": installed, "model_installed": installed, "cpu": True}
+
+
+@app.get("/model")
+async def get_model() -> dict:
+    return _downloader.status(_model_dir())
+
+
+@app.post("/model/download")
+async def download_model() -> dict:
+    return _downloader.start(_model_dir())
+
+
+@app.post("/model/cancel")
+async def cancel_model_download() -> dict:
+    return _downloader.cancel()
 
 
 def _render_image(request: GenerateRequest) -> tuple[bytes, float, float | None]:
@@ -185,6 +213,11 @@ async def generate_image(request: GenerateRequest) -> Response:
         )
     if request.height % 32 or request.width % 32:
         raise HTTPException(status_code=400, detail="height and width must be multiples of 32.")
+    if not model_installed(request.model_path or _model_dir()):
+        raise HTTPException(
+            status_code=409,
+            detail="The Bonsai model is not installed. Download it from the studio first.",
+        )
     lock: asyncio.Lock = app.state.lock
     async with lock:
         try:
@@ -209,6 +242,11 @@ async def generate_compare(request: CompareRequest) -> dict:
             raise HTTPException(status_code=400, detail=f"Unknown backend {backend!r}.")
     if request.height % 32 or request.width % 32:
         raise HTTPException(status_code=400, detail="height and width must be multiples of 32.")
+    if not model_installed(_model_dir()):
+        raise HTTPException(
+            status_code=409,
+            detail="The Bonsai model is not installed. Download it from the studio first.",
+        )
     lock: asyncio.Lock = app.state.lock
     results = []
     async with lock:

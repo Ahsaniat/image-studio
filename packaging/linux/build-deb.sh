@@ -43,6 +43,27 @@ NODE_DIR="node-v${NODE_VERSION}-linux-x64"
 tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1 \
   "$NODE_DIR/bin/node" "$NODE_DIR/LICENSE"
 
+echo "==> Creating bundled CPU backend Python environment (Python 3.12 + CPU torch)"
+VENV="$STAGE/opt/image-studio/venv"
+uv venv "$VENV" --python /usr/bin/python3 --no-project --quiet
+uv pip install --python "$VENV/bin/python" \
+  --requirement "$LINUX_DIR/backend-requirements.txt" \
+  --extra-index-url https://download.pytorch.org/whl/cpu \
+  --index-strategy unsafe-best-match --quiet
+# Trim build-only headers and test suites to keep the package smaller.
+"$VENV/bin/python" - "$VENV" <<'PRUNE_PY'
+import pathlib, shutil, sys
+site = next(pathlib.Path(sys.argv[1], "lib").glob("python3.*/site-packages"))
+for rel in (
+    "torch/test", "torch/include",
+    "numpy/tests", "networkx/tests", "fsspec/tests", "regex/tests",
+    "mpmath/tests", "certifi/tests", "setuptools/tests", "pkg_resources/tests",
+):
+    target = site / rel
+    if target.exists():
+        shutil.rmtree(target)
+PRUNE_PY
+
 echo "==> Copying backend source and docs"
 for d in backend backend_gpu backend_cpu; do
   tar -C "$ROOT" --exclude='__pycache__' --exclude='*.pyc' -cf - "$d" | tar -C "$STAGE/opt/image-studio" -xf -

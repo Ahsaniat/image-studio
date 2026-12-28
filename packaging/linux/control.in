@@ -5,15 +5,15 @@ Priority: optional
 Architecture: amd64
 Maintainer: Mainuddin Mahmud <mainuddin.mahmud@g.bracu.ac.bd>
 Installed-Size: __INSTALLED_SIZE__
-Depends: libc6, libstdc++6, libgcc-s1, ca-certificates, python3
+Depends: libc6, libstdc++6, libgcc-s1, libgomp1, ca-certificates, python3 (>= 3.12), python3 (<< 3.13)
 Recommends: xdg-utils
 Description: Self-hosted Prism Image Studio web UI
  Prism Image Studio is a lightweight Vite + React web client with a small
  Hono server for the FLUX.2 Klein image generation backends. This package
  bundles the production frontend, the single-file Hono server, a Node.js
- runtime, the backend source (including the CPU-only backend) and a systemd
- service that serves the UI on http://127.0.0.1:3000.
+ runtime, the CPU-only backend with its Python/torch environment, and a
+ systemd service that serves the UI on http://127.0.0.1:3000 and supervises
+ the backend daemon.
  .
- Image generation requires an Apple Silicon Mac (MLX), an NVIDIA CUDA GPU
- (gemlite), or the CPU backend on an x86-64 host. The UI serves in
- discovery-failed mode until a backend is configured with BACKEND_URL.
+ Model weights are not bundled. The studio downloads the Bonsai ternary
+ checkpoint from Hugging Face on demand when the user clicks Download model.

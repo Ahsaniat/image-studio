@@ -14,10 +14,12 @@ import {
 } from "@/lib/resolutions";
 import { useHistory, type HistoryEntry } from "@/lib/use-history";
 import { useBackends } from "@/lib/use-backends";
+import { useModelStatus } from "@/lib/use-model";
 import { cn } from "@/lib/utils";
 import { BatchResultPanel } from "@/components/batch-result-panel";
 import { HistoryGrid } from "@/components/history-grid";
 import { ResultPanel } from "@/components/result-panel";
+import { ModelDownloadPanel } from "@/components/model-download-panel";
 import { SiteNav } from "@/components/site-nav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,7 +66,20 @@ export function StudioClient() {
   // The relay reports its kind (mlx | gemlite) at /api/backends; the picker
   // shows the 3 model families and resolves (modelFamily, kind) → canonical
   // backend ID at submit time. Switching kinds = restart the relay.
-  const { kind, supportedFamilies, defaultFamily } = useBackends();
+  const { kind, supportedFamilies, defaultFamily, refresh: refreshBackends } = useBackends();
+  const modelState = useModelStatus();
+  const modelMissing = modelState.status !== null && !modelState.status.installed;
+  const wasModelMissingRef = useRef(false);
+
+  useEffect(() => {
+    const installed = modelState.status?.installed;
+    if (installed === false) {
+      wasModelMissingRef.current = true;
+    } else if (installed === true && wasModelMissingRef.current) {
+      wasModelMissingRef.current = false;
+      refreshBackends();
+    }
+  }, [modelState.status?.installed, refreshBackends]);
 
   const [prompt, setPrompt] = useState("");
   const [seed, setSeed] = useState(42);
@@ -144,7 +159,7 @@ export function StudioClient() {
   }, [prompt]);
 
   const resolution = useMemo(() => resolutionById(resolutionId), [resolutionId]);
-  const generateDisabled = isLoading || prompt.trim().length === 0;
+  const generateDisabled = isLoading || prompt.trim().length === 0 || modelMissing;
 
   const handleRandomizeSeed = useCallback(() => {
     setSeed(Math.floor(Math.random() * 2 ** 31));
@@ -510,7 +525,14 @@ export function StudioClient() {
         </form>
 
         {/* Result */}
-        {mode === "single" ? (
+        {modelMissing ? (
+          <ModelDownloadPanel
+            status={modelState.status}
+            busy={modelState.busy}
+            onDownload={modelState.startDownload}
+            onCancel={modelState.cancelDownload}
+          />
+        ) : mode === "single" ? (
           <ResultPanel
             downloadName={downloadName}
             entry={activeEntry}

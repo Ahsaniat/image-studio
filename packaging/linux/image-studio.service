@@ -12,7 +12,10 @@ Environment=NODE_ENV=production
 Environment=PORT=3000
 Environment=HOSTNAME=127.0.0.1
 Environment=BACKEND_URL=http://127.0.0.1:8000
-Environment=NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+Environment=BACKEND_MANAGE=1
+Environment=BACKEND_PYTHON=/opt/image-studio/venv/bin/python
+Environment=BACKEND_WORKDIR=/opt/image-studio
+Environment=IMAGE_STUDIO_CPU_MODEL_DIR=/var/lib/image-studio/models/bonsai-ternary
 EnvironmentFile=-/etc/default/image-studio
 ExecStart=/opt/image-studio/node/bin/node /opt/image-studio/server/index.mjs
 Restart=on-failure

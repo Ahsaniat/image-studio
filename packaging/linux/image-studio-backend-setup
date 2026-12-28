@@ -4,19 +4,19 @@ set -e
 cat <<'EOF'
 Prism Image Studio backend setup
 
-The generation backend requires one of:
-  - the CPU-only backend in /opt/image-studio/backend_cpu (x86-64, Python +
-    torch, ~3.9 GB checkpoint), or
-  - Apple Silicon macOS with MLX and the PrismML mflux/mlx packages, or
-  - an NVIDIA CUDA GPU host for backend_gpu/.
+This package includes the CPU-only backend in /opt/image-studio/backend_cpu
+with its Python 3.12 / CPU-torch environment in /opt/image-studio/venv. The UI
+server (image-studio.service) starts the backend daemon when it starts and
+terminates it when the UI stops.
 
-This Linux package installs the studio web UI and the backend source.
-It does not install the multi-gigabyte Python model stack.
+Model weights are NOT bundled. Open the studio at http://127.0.0.1:3000 and
+click "Download model" to fetch the Bonsai ternary checkpoint (~3.9 GB) from
+Hugging Face into /var/lib/image-studio/models/bonsai-ternary (or the path in
+IMAGE_STUDIO_CPU_MODEL_DIR). The download is resumable and progress is shown
+in the UI.
 
-To generate images:
-  1. Run the original backend on a supported host.
-  2. Set NEXT_PUBLIC_BACKEND_URL in /etc/default/image-studio to its URL.
+To use an Apple Silicon Mac (MLX) or a remote CUDA backend instead:
+  1. Set BACKEND_URL to that backend's URL in /etc/default/image-studio.
+  2. Set BACKEND_MANAGE=0 so the local CPU daemon is not started.
   3. Restart the UI: sudo systemctl restart image-studio.service
-
-Backend source: /opt/image-studio/backend, /opt/image-studio/backend_gpu and /opt/image-studio/backend_cpu
 EOF

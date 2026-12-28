@@ -10,6 +10,7 @@ if ! getent passwd image-studio >/dev/null 2>&1; then
 fi
 
 chown -R image-studio:image-studio /opt/image-studio/dist /opt/image-studio/server
+install -d -o image-studio -g image-studio -m 0755 /var/lib/image-studio /var/lib/image-studio/models /var/lib/image-studio/models/bonsai-ternary
 
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true

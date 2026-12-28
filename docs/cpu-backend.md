@@ -63,6 +63,25 @@ huggingface-cli download prism-ml/bonsai-image-ternary-4B-mlx-2bit \
 The checkpoint root must contain `transformer-packed-mflux/`,
 `text_encoder-mlx-4bit/`, `tokenizer/`, `vae/` and `scheduler/`.
 
+## Downloading the model from the UI
+
+The checkpoint is not bundled with the installer. With the backend server
+running, the studio exposes:
+
+- `GET /model` — status: `installed`, `downloading`, `percent`,
+  `downloaded_bytes`, `total_bytes`, `current_file`, `files_done`, `files_total`, `error`
+- `POST /model/download` — starts a background download of
+  `prism-ml/bonsai-image-ternary-4B-mlx-2bit` (only the 16 files the CPU
+  pipeline reads, about 3.87 GB) into `IMAGE_STUDIO_CPU_MODEL_DIR`
+- `POST /model/cancel` — stops the download; partial files are kept as
+  `.part` and resumed on the next attempt
+
+The UI shows a "Download the Bonsai model" panel whenever `/model` reports
+`installed: false`; after it finishes the render form unlocks automatically.
+The download uses Hugging Face Hub file URLs and supports `HF_TOKEN` if the
+repository ever becomes gated. Override the repository with
+`IMAGE_STUDIO_CPU_MODEL_REPO`.
+
 ## Run
 
 Single image:

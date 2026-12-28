@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BACKENDS,
   MODEL_FAMILIES,
@@ -28,6 +28,7 @@ interface UseBackendsResult {
   healthy: boolean;
   reason: string | null;
   loaded: boolean;
+  refresh: () => void;
 }
 
 // MLX-only fallback so the picker stays usable if /api/backends fails on Mac.
@@ -50,6 +51,8 @@ async function fetchBackends(): Promise<BackendsAvailability> {
 export function useBackends(): UseBackendsResult {
   const [availability, setAvailability] = useState<BackendsAvailability | null>(cached);
   const [loaded, setLoaded] = useState<boolean>(cached !== null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const refresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +71,7 @@ export function useBackends(): UseBackendsResult {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshTick]);
 
   const resolved = availability ?? FALLBACK;
   const kind: BackendKind = resolved.kind ?? FALLBACK.kind;
@@ -97,5 +100,6 @@ export function useBackends(): UseBackendsResult {
     healthy: resolved.healthy,
     reason: resolved.reason,
     loaded,
+    refresh,
   };
 }

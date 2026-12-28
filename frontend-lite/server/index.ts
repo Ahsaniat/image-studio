@@ -6,6 +6,7 @@
 import http from "node:http";
 import https from "node:https";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,16 @@ const BACKEND_URL = (
 ).replace(/\/+$/, "");
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOSTNAME || process.env.HOST || "127.0.0.1";
+
+const BACKEND_MANAGE = ["1", "true", "yes", "on"].includes(
+  (process.env.BACKEND_MANAGE || "").toLowerCase(),
+);
+const BACKEND_PYTHON = process.env.BACKEND_PYTHON || "";
+const BACKEND_WORKDIR = process.env.BACKEND_WORKDIR || "";
+const backendUrlParts = new URL(BACKEND_URL);
+const BACKEND_HOST =
+  backendUrlParts.hostname === "localhost" ? "127.0.0.1" : backendUrlParts.hostname;
+const BACKEND_PORT = Number(process.env.BACKEND_PORT || backendUrlParts.port || 8000);
 
 const MODERATION_REJECT_MESSAGE =
   "This prompt can't be generated. Please try a different one.";
@@ -140,6 +151,134 @@ function proxyRequest(
   });
 }
 
+// ── Managed backend daemon lifecycle ─────────────────────────────────────────
+// When BACKEND_MANAGE=1 the Hono server owns the CPU backend as a child
+// process: it starts with the UI, and is terminated when the UI exits.
+
+let backendChild: ChildProcess | null = null;
+let backendKnownReady = false;
+let shuttingDown = false;
+
+function spawnBackend(): void {
+  if (!BACKEND_MANAGE || backendChild || shuttingDown) return;
+  if (!BACKEND_PYTHON) {
+    console.error("BACKEND_MANAGE=1 but BACKEND_PYTHON is not set; backend not started.");
+    return;
+  }
+  const args = [
+    "-m",
+    "backend_cpu",
+    "serve",
+    "--host",
+    BACKEND_HOST,
+    "--port",
+    String(BACKEND_PORT),
+  ];
+  const pythonPath = [BACKEND_WORKDIR, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+  console.log(`starting managed backend: ${BACKEND_PYTHON} ${args.join(" ")}`);
+  const child = spawn(BACKEND_PYTHON, args, {
+    cwd: BACKEND_WORKDIR || undefined,
+    env: {
+      ...process.env,
+      PYTHONPATH: pythonPath,
+      PYTHONUNBUFFERED: "1",
+      PYTHONDONTWRITEBYTECODE: "1",
+    },
+    stdio: "inherit",
+  });
+  backendChild = child;
+  child.on("exit", (code, signal) => {
+    console.log(`managed backend exited code=${code} signal=${signal}`);
+    backendKnownReady = false;
+    if (backendChild === child) backendChild = null;
+  });
+  child.on("error", (error) => {
+    console.error("managed backend failed to start", error);
+    backendKnownReady = false;
+    if (backendChild === child) backendChild = null;
+  });
+}
+
+function stopBackend(): void {
+  const child = backendChild;
+  if (!child) return;
+  backendChild = null;
+  backendKnownReady = false;
+  try {
+    child.kill("SIGTERM");
+  } catch {
+    // already gone
+  }
+  setTimeout(() => {
+    if (child.exitCode === null) {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+  }, 5000).unref();
+}
+
+function pingBackend(timeoutMs = 1000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const target = new URL(`${BACKEND_URL}/healthz`);
+    const lib = target.protocol === "https:" ? https : http;
+    const req = lib.request(target, { method: "GET" }, (res) => {
+      res.resume();
+      resolve((res.statusCode ?? 500) < 500);
+    });
+    req.setTimeout(timeoutMs, () => req.destroy());
+    req.on("error", () => resolve(false));
+    req.end();
+  });
+}
+
+let backendReadyInFlight: Promise<void> | null = null;
+
+async function ensureBackendReady(timeoutMs = 120000): Promise<void> {
+  if (!BACKEND_MANAGE) return;
+  if (backendKnownReady && backendChild) return;
+  if (backendReadyInFlight) return backendReadyInFlight;
+  if (await pingBackend(800)) {
+    backendKnownReady = true;
+    return;
+  }
+  if (!backendChild) spawnBackend();
+  backendReadyInFlight = (async () => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (!backendChild && !shuttingDown) spawnBackend();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (await pingBackend(800)) {
+        backendKnownReady = true;
+        return;
+      }
+    }
+    throw new Error(`Managed backend did not become ready at ${BACKEND_URL}`);
+  })().finally(() => {
+    backendReadyInFlight = null;
+  });
+  return backendReadyInFlight;
+}
+
+async function proxyWithRetry(
+  method: string,
+  url: string,
+  headers: Record<string, string>,
+  body?: string | Buffer,
+): Promise<ProxyResult> {
+  await ensureBackendReady();
+  try {
+    return await proxyRequest(method, url, headers, body);
+  } catch (error) {
+    if (!BACKEND_MANAGE) throw error;
+    backendKnownReady = false;
+    await ensureBackendReady();
+    return await proxyRequest(method, url, headers, body);
+  }
+}
+
 function headerValue(headers: http.IncomingHttpHeaders, name: string): string | undefined {
   const value = headers[name.toLowerCase()];
   if (Array.isArray(value)) return value[0];
@@ -155,7 +294,7 @@ app.get("/api/backends", async (c) => {
   const force = c.req.query("force_disable");
   if (force === "1" || force === "true") target.searchParams.set("force_disable", "1");
   try {
-    const upstream = await proxyRequest(
+    const upstream = await proxyWithRetry(
       "GET",
       target.toString(),
       { accept: "application/json", "accept-encoding": "identity" },
@@ -192,7 +331,7 @@ app.post("/api/generate", async (c) => {
   const rejected = moderatePayload(raw);
   if (rejected) return rejected;
   try {
-    const upstream = await proxyRequest(
+    const upstream = await proxyWithRetry(
       "POST",
       `${BACKEND_URL}/generate`,
       {
@@ -220,7 +359,7 @@ app.post("/api/generate/compare", async (c) => {
   const rejected = moderatePayload(raw);
   if (rejected) return rejected;
   try {
-    const upstream = await proxyRequest(
+    const upstream = await proxyWithRetry(
       "POST",
       `${BACKEND_URL}/generate/compare`,
       {
@@ -229,6 +368,60 @@ app.post("/api/generate/compare", async (c) => {
         "accept-encoding": "identity",
       },
       raw,
+    );
+    return new Response(new Uint8Array(upstream.body), {
+      status: upstream.status,
+      headers: {
+        "Content-Type": headerValue(upstream.headers, "content-type") ?? "application/json",
+      },
+    });
+  } catch {
+    return c.json({ detail: `Could not reach backend at ${BACKEND_URL}.` }, 502);
+  }
+});
+
+app.get("/api/model", async (c) => {
+  try {
+    const upstream = await proxyWithRetry(
+      "GET",
+      `${BACKEND_URL}/model`,
+      { accept: "application/json", "accept-encoding": "identity" },
+    );
+    return new Response(new Uint8Array(upstream.body), {
+      status: upstream.status,
+      headers: {
+        "Content-Type": headerValue(upstream.headers, "content-type") ?? "application/json",
+      },
+    });
+  } catch {
+    return c.json({ detail: `Could not reach backend at ${BACKEND_URL}.` }, 502);
+  }
+});
+
+app.post("/api/model/download", async (c) => {
+  try {
+    const upstream = await proxyWithRetry(
+      "POST",
+      `${BACKEND_URL}/model/download`,
+      { accept: "application/json", "accept-encoding": "identity" },
+    );
+    return new Response(new Uint8Array(upstream.body), {
+      status: upstream.status,
+      headers: {
+        "Content-Type": headerValue(upstream.headers, "content-type") ?? "application/json",
+      },
+    });
+  } catch {
+    return c.json({ detail: `Could not reach backend at ${BACKEND_URL}.` }, 502);
+  }
+});
+
+app.post("/api/model/cancel", async (c) => {
+  try {
+    const upstream = await proxyWithRetry(
+      "POST",
+      `${BACKEND_URL}/model/cancel`,
+      { accept: "application/json", "accept-encoding": "identity" },
     );
     return new Response(new Uint8Array(upstream.body), {
       status: upstream.status,
@@ -325,9 +518,32 @@ const server = createServer((req: IncomingMessage, res: ServerResponse) => {
   });
 });
 
+spawnBackend();
+
 server.listen(PORT, HOST, () => {
-  console.log(`Prism Image Studio lite listening on http://${HOST}:${PORT} -> ${BACKEND_URL}`);
+  console.log(
+    `Prism Image Studio lite listening on http://${HOST}:${PORT} -> ${BACKEND_URL}` +
+      (BACKEND_MANAGE ? ` (managing backend daemon with ${BACKEND_PYTHON || "unset python"})` : ""),
+  );
 });
 
-process.on("SIGTERM", () => server.close(() => process.exit(0)));
-process.on("SIGINT", () => server.close(() => process.exit(0)));
+function shutdown(): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  stopBackend();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 10000).unref();
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
+process.on("SIGHUP", shutdown);
+process.on("exit", () => {
+  if (backendChild) {
+    try {
+      backendChild.kill("SIGTERM");
+    } catch {
+      // already gone
+    }
+  }
+});

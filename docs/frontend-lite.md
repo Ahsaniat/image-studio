@@ -17,7 +17,7 @@ bundled into a single `.mjs` file.
 | Piece | Upstream (`frontend/`) | Lite (`frontend-lite/`) |
 | :--- | :--- | :--- |
 | UI runtime | Next.js 16 App Router + React 19 | Vite 7 + React 19 SPA |
-| Server | Next standalone server + `app/api/*` routes | Hono in one 35 KB `index.mjs` (static files + `/api` proxy) |
+| Server | Next standalone server + `app/api/*` routes | Hono in one 38 KB `index.mjs` (static files, `/api` proxy, backend daemon supervisor) |
 | Styling | Tailwind v4 via PostCSS | Tailwind v4 via `@tailwindcss/vite` (same `globals.css`) |
 | Fonts | `next/font/google` (build-time download) | 3 Latin woff2 subsets self-hosted under `/fonts` (~56 KB) |
 | Theme switching | `next-themes` | a ~50-line React context + `localStorage` key `bonsai-theme` |
@@ -25,7 +25,7 @@ bundled into a single `.mjs` file.
 | Icons | `lucide-react` (~50 MB installed) | 10 inline SVG icons in `components/icons.tsx` (Lucide-derived), dependency removed |
 | Moderation | `bad-words` in client and Next route | `bad-words` only in the Hono server; client only blocks empty prompts |
 | Runtime dependencies | `next`, `react`, `react-dom`, radix, lucide, etc. in 51 MB `node_modules` | none: client is static files, server is one bundled file |
-| Build output | `.next/standalone` ~54 MB | `dist/` ~408 KB + `dist-server/index.mjs` ~35 KB |
+| Build output | `.next/standalone` ~54 MB | `dist/` ~408 KB + `dist-server/index.mjs` ~38 KB |
 | Page JS + CSS | 759 KB raw / 223 KB gzip, 10 files | ~294 KB raw / ~88.4 KB gzip, 2 files |
 | Source `node_modules` | 710 MB | 125 MB (build-only, not installed) |
 
@@ -91,20 +91,39 @@ Environment variables for the bundled server:
 
 Routes: `GET /api/backends` (proxies `/backends`), `POST /api/generate`
 (server-side prompt moderation then proxies `/generate`), `POST
-/api/generate/compare`, `GET /health`, and static files with SPA fallback and
+/api/generate/compare`, `GET /api/model`, `POST /api/model/download`, `POST
+/api/model/cancel`, `GET /health`, and static files with SPA fallback and
 gzip. The proxy uses `node:http`/`node:https` with no client timeout, so
 multi-minute CPU renders are not cut off at undici's 5-minute headers timeout.
+
+### Supervised backend daemon
+
+With `BACKEND_MANAGE=1`, the Hono server spawns
+`$BACKEND_PYTHON -m backend_cpu serve` as a child process, waits for its
+`/healthz` before proxying API calls, and terminates it on `SIGTERM`/`SIGINT`
+or exit. The `image-studio` service therefore starts and stops the backend
+with the app; no separate backend service is needed. The UI shows a
+"Download the Bonsai model" panel with progress and a download button while
+the checkpoint is missing.
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `BACKEND_MANAGE` | off | Set `1` to supervise the local CPU backend as a child process. |
+| `BACKEND_PYTHON` | unset | Python interpreter for the managed backend (for example `/opt/image-studio/venv/bin/python`). |
+| `BACKEND_WORKDIR` | unset | Directory containing `backend_cpu/`; also added to `PYTHONPATH`. |
 
 ## Installed Linux layout
 
 - `/opt/image-studio/dist` (or `~/.local/share/image-studio/dist`) — Vite build
 - `/opt/image-studio/server/index.mjs` — bundled Hono server
 - `/opt/image-studio/node/bin/node` — Node binary only (119 MB; npm removed)
-- systemd unit runs `node /opt/image-studio/server/index.mjs` with
-  `BACKEND_URL` from `/etc/default/image-studio`
+- `/opt/image-studio/venv` — Python 3.12 / CPU-torch environment for `backend_cpu` (about 880 MB unpacked)
+- systemd unit runs `node /opt/image-studio/server/index.mjs`, which spawns
+  and stops the backend daemon; settings come from `/etc/default/image-studio`
 
-With the bundled Node binary the installed UI is about 120 MB (down from
-259 MB); if a host Node is used instead, the installed UI is under 0.5 MB.
-The legacy `frontend/node_modules` (~710 MB) and `frontend/.next` (~61 MB)
-build artifacts are no longer needed for the Linux build and were moved to the
-trash; only the upstream source remains.
+With the bundled Node binary the UI is about 120 MB (down from 259 MB); if a
+host Node is used instead, the installed UI is under 0.5 MB. The `.deb` with
+the bundled backend runtime is about 188 MB (installed about 1.0 GB); the
+model weights are not included and are downloaded in the UI on demand.
+The legacy `frontend/node_modules` and `frontend/.next` build artifacts were
+moved to the trash; only the upstream source remains.

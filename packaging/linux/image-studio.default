@@ -1,7 +1,9 @@
 # Prism Image Studio runtime configuration.
-# BACKEND_URL points at the active generation backend (CPU, Apple MLX or CUDA).
+# The UI server starts and stops the backend daemon as its child process.
 BACKEND_URL=http://127.0.0.1:8000
-# NEXT_PUBLIC_BACKEND_URL is still honoured as a fallback name.
-NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+BACKEND_MANAGE=1
+BACKEND_PYTHON=/opt/image-studio/venv/bin/python
+BACKEND_WORKDIR=/opt/image-studio
+IMAGE_STUDIO_CPU_MODEL_DIR=/var/lib/image-studio/models/bonsai-ternary
 PORT=3000
 HOSTNAME=127.0.0.1

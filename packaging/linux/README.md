@@ -5,24 +5,33 @@ This directory builds a self-hosted Linux package for the `image-studio` web UI.
 ## What the package installs
 
 - `/opt/image-studio/dist` — production Vite build (index.html, one JS bundle, one CSS file, local fonts and brand assets, under 1 MB).
-- `/opt/image-studio/server/index.mjs` — bundled Hono + static-file server (about 35 KB, no runtime node_modules).
-- `/opt/image-studio/node/bin/node` — Node.js 22.22.1 binary only (no npm/corepack/headers; saves about 80 MB).
+- `/opt/image-studio/server/index.mjs` — bundled Hono + static-file server (about 38 KB, no runtime node_modules). When started it also spawns and supervises the local CPU backend daemon, and stops it on exit.
+- `/opt/image-studio/node/bin/node` — Node.js 22.22.1 binary only (no npm/corepack/headers).
+- `/opt/image-studio/venv` — Python 3.12 environment with CPU-only PyTorch, transformers, diffusers, FastAPI and hf-hub for `backend_cpu` (about 880 MB unpacked; no model weights).
 - `/opt/image-studio/backend`, `/opt/image-studio/backend_gpu`, `/opt/image-studio/backend_cpu`, `/opt/image-studio/docs` — original backend source, the CPU-only backend source and documentation.
+- `/var/lib/image-studio/models/bonsai-ternary` — empty writable directory where the model is downloaded on demand from the UI.
 - `/opt/image-studio/bin/image-studio` — launcher that opens the UI.
 - `/opt/image-studio/bin/image-studio-backend-setup` — notes for enabling a generation backend.
 - `/lib/systemd/system/image-studio.service` — serves the UI on `http://127.0.0.1:3000`.
 - `/etc/default/image-studio` — runtime configuration for backend URL, port and host.
 - `/usr/share/applications/image-studio.desktop` and the icon.
 
-## Hardware requirement
+## Hardware and model requirement
 
-The original application generates images with FLUX.2 Klein. The generation backend requires one of:
+The package includes the CPU-only backend and its Python/torch environment, so
+it can generate on an x86-64 Linux host with Python 3.12 and enough RAM (about
+3 GB peak for 512×512, 4 GB recommended). It requires AVX2/AVX-512 and ~4 GB
+free disk for the downloaded checkpoint.
 
-- The CPU-only backend in `backend_cpu/` on an x86-64 host (source-only in the package; needs Python + torch and the ~3.9 GB checkpoint, see [`docs/cpu-backend.md`](../../docs/cpu-backend.md)).
-- Apple Silicon macOS with MLX and the pinned PrismML `mflux`/`mlx` packages.
-- An NVIDIA CUDA GPU host for `backend_gpu/` (H100-class reference performance).
+Model weights are **not** bundled. On first launch the studio shows a
+"Download the Bonsai model" panel; clicking Download fetches the ternary
+checkpoint (~3.9 GB) from `prism-ml/bonsai-image-ternary-4B-mlx-2bit` on
+Hugging Face into `/var/lib/image-studio/models/bonsai-ternary`, with progress
+and resume support. Generation is disabled until it finishes.
 
-The package does not bundle the multi-gigabyte Python model stack or model checkpoints. Without a running backend the UI loads in discovery-failed mode until `BACKEND_URL` (or `NEXT_PUBLIC_BACKEND_URL`) points at one.
+Remote backends remain supported: set `BACKEND_MANAGE=0` and `BACKEND_URL` to
+an Apple Silicon Mac (MLX) or NVIDIA CUDA (gemlite) backend in
+`/etc/default/image-studio`.
 
 ## Build
 
@@ -30,12 +39,13 @@ The package does not bundle the multi-gigabyte Python model stack or model check
 packaging/linux/build-deb.sh
 ```
 
-Requirements: Node.js 20+, npm, `dpkg-deb`, `curl`, `tar`, `xz`. The script:
+Requirements: Node.js 20+, npm, `uv`, Python 3.12, `dpkg-deb`, `curl`, `tar`, `xz`, and network access (for npm and the pinned Python wheels in `backend-requirements.txt`). The script:
 
 1. Installs dependencies and builds `frontend-lite/` (Vite client + esbuild-bundled Hono server).
 2. Downloads Node.js 22.22.1 and extracts only `bin/node` and its licence.
-3. Copies the backend sources and documentation.
-4. Writes the Debian control files and builds the package.
+3. Creates `/opt/image-studio/venv` with Python 3.12 and the pinned CPU backend requirements, trimming test/header files.
+4. Copies the backend sources (excluding `__pycache__`) and documentation.
+5. Writes the Debian control files and builds the package.
 
 Output:
 
@@ -67,11 +77,16 @@ journalctl -u image-studio -f
 
 ## Point at a real backend
 
-Edit `/etc/default/image-studio`:
+Edit `/etc/default/image-studio`. For a remote Mac/GPU backend:
 
 ```sh
-BACKEND_URL=http://your-mac-gpu-or-cpu-backend:8000
+BACKEND_URL=http://your-mac-or-gpu-backend:8000
+BACKEND_MANAGE=0
 ```
+
+For the bundled CPU backend, keep `BACKEND_MANAGE=1` and
+`BACKEND_PYTHON=/opt/image-studio/venv/bin/python`, and optionally change
+`IMAGE_STUDIO_CPU_MODEL_DIR`.
 
 Then restart:
 
