@@ -43,6 +43,7 @@ tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-c
 echo "==> Copying backend source and docs"
 cp -a "$ROOT/backend" "$STAGE/opt/image-studio/backend"
 cp -a "$ROOT/backend_gpu" "$STAGE/opt/image-studio/backend_gpu"
+cp -a "$ROOT/backend_cpu" "$STAGE/opt/image-studio/backend_cpu"
 cp -a "$ROOT/docs" "$STAGE/opt/image-studio/docs"
 cp -a "$ROOT/pyproject.toml" "$ROOT/uv.lock" "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/ATTRIBUTIONS.md" "$STAGE/opt/image-studio/"
 

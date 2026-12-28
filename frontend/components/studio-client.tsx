@@ -33,7 +33,7 @@ const MODE_OPTIONS: { value: Mode; label: string }[] = [
 
 const GENERATE_PATH = "/api/generate";
 const BATCH_SIZE = 4;
-const RENDER_TIMEOUT_MINUTES = 10;
+const RENDER_TIMEOUT_MINUTES = 30;
 const RENDER_TIMEOUT_MS = RENDER_TIMEOUT_MINUTES * 60_000;
 const ABORT_REASON_USER = "user-cancel";
 const ABORT_REASON_TIMEOUT = "timeout";

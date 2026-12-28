@@ -4,12 +4,14 @@ Image generation studio for FLUX.2 Klein on-device. Three components:
 
 - **`backend/`** — FastAPI server fronting mflux backends on a Mac.
 - **`backend_gpu/`** — separate FastAPI server for the GPU arm; deployed to a CUDA host.
-- **`frontend/`** — Next.js web client that talks to `backend/`.
+- **`backend_cpu/`** — CPU-only FastAPI server + sequential-residency PyTorch pipeline for x86-64 machines without MLX or CUDA.
+- **`frontend/`** — Next.js web client that talks to the active backend.
 
 Per-component setup, API contracts, and deployment lives under [`docs/`](docs/). High-level pointers:
 
 - [`docs/backend.md`](docs/backend.md) — `/generate` API + the backend selectors.
 - [`docs/backend_gpu.md`](docs/backend_gpu.md) — gemlite GPU arm + deploy notes.
+- [`docs/cpu-backend.md`](docs/cpu-backend.md) — CPU-only backend: on-the-fly dequant, stage eviction, timings.
 - [`docs/frontend.md`](docs/frontend.md) — Next.js client.
 
 Contributor workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md). License: Apache 2.0 (see [`LICENSE`](LICENSE), [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md)).
@@ -39,6 +41,21 @@ uv pip install --python .venv/bin/python -e .
 ```
 
 Set `MFLUX_STUDIO_BAKED_MODEL_PATH` to an absolute path to a FLUX.2 Klein ternary checkpoint root (containing `transformer-packed-mflux/`, `text_encoder/`, `tokenizer/`, `vae/`, `scheduler/`). See [`docs/backend.md`](docs/backend.md) for the checkpoint layout.
+
+## Quickstart (CPU-only backend)
+
+For Linux/x86-64 machines without MLX or an NVIDIA GPU, `backend_cpu/` runs the
+same Bonsai ternary checkpoint with on-the-fly dequantization and one stage
+resident at a time (text encoder → transformer → VAE):
+
+```sh
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install transformers diffusers safetensors accelerate pillow numpy fastapi uvicorn huggingface_hub
+IMAGE_STUDIO_CPU_MODEL_DIR=/var/tmp/image-studio-cpu/model python -m backend_cpu serve --port 8000
+```
+
+See [`docs/cpu-backend.md`](docs/cpu-backend.md) for the model download, CLI,
+environment variables and measured timings.
 
 ## Backends
 

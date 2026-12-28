@@ -6,7 +6,7 @@ This directory builds a self-hosted Linux package for the `image-studio` web UI.
 
 - `/opt/image-studio/app` — production Next.js frontend with static assets and public files.
 - `/opt/image-studio/node` — bundled Node.js 22.22.1 runtime for `amd64`.
-- `/opt/image-studio/backend`, `/opt/image-studio/backend_gpu`, `/opt/image-studio/docs` — original backend source and documentation.
+- `/opt/image-studio/backend`, `/opt/image-studio/backend_gpu`, `/opt/image-studio/backend_cpu`, `/opt/image-studio/docs` — original backend source, the CPU-only backend source and documentation.
 - `/opt/image-studio/bin/image-studio` — launcher that opens the UI.
 - `/opt/image-studio/bin/image-studio-backend-setup` — notes for enabling a generation backend.
 - `/lib/systemd/system/image-studio.service` — serves the UI on `http://127.0.0.1:3000`.
@@ -21,6 +21,8 @@ The original application generates images with FLUX.2 Klein. The generation back
 - An NVIDIA CUDA GPU host for `backend_gpu/` (H100-class reference performance).
 
 This package installs the UI on ordinary `amd64` Linux. On a machine without one of those backends, the UI loads in discovery-failed mode and generation returns an error until `NEXT_PUBLIC_BACKEND_URL` points to a running backend. The package does not bundle the multi-gigabyte Python model stack or model checkpoints.
+
+The package also ships the source of `backend_cpu/`, a CPU-only sequential-residency backend for x86-64 hosts without MLX or CUDA. It is source-only in the package: set up a Python environment with `torch` (CPU), `transformers`, `diffusers`, `fastapi`, `uvicorn` and the Bonsai ternary checkpoint as described in [`docs/cpu-backend.md`](../../docs/cpu-backend.md), then run `python -m backend_cpu serve --port 8000`.
 
 ## Build
 
