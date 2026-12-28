@@ -39,13 +39,14 @@ if [ ! -f "$NODE_CACHE/$NODE_TARBALL" ]; then
 fi
 # Only the node binary + license are needed: the Hono server is pre-bundled into
 # one .mjs file, so npm/corepack/headers stay out of the package (~80 MB saved).
-tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1 --wildcards '*/bin/node'
-tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1 --wildcards '*/LICENSE'
+NODE_DIR="node-v${NODE_VERSION}-linux-x64"
+tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1 \
+  "$NODE_DIR/bin/node" "$NODE_DIR/LICENSE"
 
 echo "==> Copying backend source and docs"
-cp -a "$ROOT/backend" "$STAGE/opt/image-studio/backend"
-cp -a "$ROOT/backend_gpu" "$STAGE/opt/image-studio/backend_gpu"
-cp -a "$ROOT/backend_cpu" "$STAGE/opt/image-studio/backend_cpu"
+for d in backend backend_gpu backend_cpu; do
+  tar -C "$ROOT" --exclude='__pycache__' --exclude='*.pyc' -cf - "$d" | tar -C "$STAGE/opt/image-studio" -xf -
+done
 cp -a "$ROOT/docs" "$STAGE/opt/image-studio/docs"
 cp -a "$ROOT/pyproject.toml" "$ROOT/uv.lock" "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/ATTRIBUTIONS.md" "$STAGE/opt/image-studio/"
 
