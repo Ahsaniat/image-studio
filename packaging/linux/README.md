@@ -1,11 +1,12 @@
 # Linux `.deb` packaging for Prism Image Studio
 
-This directory builds a self-hosted Linux package for the `image-studio` web UI. It is a fork addition and does not modify the original application logic except enabling Next.js standalone output in `frontend/next.config.ts`.
+This directory builds a self-hosted Linux package for the `image-studio` web UI. It is a fork addition: it replaces the heavy Next.js frontend with the lightweight Vite + React SPA and single-file Hono server in `frontend-lite/`, while leaving the upstream `frontend/` untouched.
 
 ## What the package installs
 
-- `/opt/image-studio/app` — production Next.js frontend with static assets and public files.
-- `/opt/image-studio/node` — bundled Node.js 22.22.1 runtime for `amd64`.
+- `/opt/image-studio/dist` — production Vite build (index.html, one JS bundle, one CSS file, local fonts and brand assets, under 1 MB).
+- `/opt/image-studio/server/index.mjs` — bundled Hono + static-file server (about 35 KB, no runtime node_modules).
+- `/opt/image-studio/node/bin/node` — Node.js 22.22.1 binary only (no npm/corepack/headers; saves about 80 MB).
 - `/opt/image-studio/backend`, `/opt/image-studio/backend_gpu`, `/opt/image-studio/backend_cpu`, `/opt/image-studio/docs` — original backend source, the CPU-only backend source and documentation.
 - `/opt/image-studio/bin/image-studio` — launcher that opens the UI.
 - `/opt/image-studio/bin/image-studio-backend-setup` — notes for enabling a generation backend.
@@ -17,12 +18,11 @@ This directory builds a self-hosted Linux package for the `image-studio` web UI.
 
 The original application generates images with FLUX.2 Klein. The generation backend requires one of:
 
+- The CPU-only backend in `backend_cpu/` on an x86-64 host (source-only in the package; needs Python + torch and the ~3.9 GB checkpoint, see [`docs/cpu-backend.md`](../../docs/cpu-backend.md)).
 - Apple Silicon macOS with MLX and the pinned PrismML `mflux`/`mlx` packages.
 - An NVIDIA CUDA GPU host for `backend_gpu/` (H100-class reference performance).
 
-This package installs the UI on ordinary `amd64` Linux. On a machine without one of those backends, the UI loads in discovery-failed mode and generation returns an error until `NEXT_PUBLIC_BACKEND_URL` points to a running backend. The package does not bundle the multi-gigabyte Python model stack or model checkpoints.
-
-The package also ships the source of `backend_cpu/`, a CPU-only sequential-residency backend for x86-64 hosts without MLX or CUDA. It is source-only in the package: set up a Python environment with `torch` (CPU), `transformers`, `diffusers`, `fastapi`, `uvicorn` and the Bonsai ternary checkpoint as described in [`docs/cpu-backend.md`](../../docs/cpu-backend.md), then run `python -m backend_cpu serve --port 8000`.
+The package does not bundle the multi-gigabyte Python model stack or model checkpoints. Without a running backend the UI loads in discovery-failed mode until `BACKEND_URL` (or `NEXT_PUBLIC_BACKEND_URL`) points at one.
 
 ## Build
 
@@ -32,9 +32,9 @@ packaging/linux/build-deb.sh
 
 Requirements: Node.js 20+, npm, `dpkg-deb`, `curl`, `tar`, `xz`. The script:
 
-1. Builds the frontend in standalone mode.
-2. Downloads and bundles Node.js 22.22.1 for `amd64`.
-3. Copies the backend source and documentation.
+1. Installs dependencies and builds `frontend-lite/` (Vite client + esbuild-bundled Hono server).
+2. Downloads Node.js 22.22.1 and extracts only `bin/node` and its licence.
+3. Copies the backend sources and documentation.
 4. Writes the Debian control files and builds the package.
 
 Output:
@@ -70,7 +70,7 @@ journalctl -u image-studio -f
 Edit `/etc/default/image-studio`:
 
 ```sh
-NEXT_PUBLIC_BACKEND_URL=http://your-mac-or-gpu-backend:8000
+BACKEND_URL=http://your-mac-gpu-or-cpu-backend:8000
 ```
 
 Then restart:

@@ -6,6 +6,7 @@ Image generation studio for FLUX.2 Klein on-device. Three components:
 - **`backend_gpu/`** — separate FastAPI server for the GPU arm; deployed to a CUDA host.
 - **`backend_cpu/`** — CPU-only FastAPI server + sequential-residency PyTorch pipeline for x86-64 machines without MLX or CUDA.
 - **`frontend/`** — Next.js web client that talks to the active backend.
+- **`frontend-lite/`** — lightweight replacement client: Vite + React SPA with a single-file Hono server (~0.6 MB build, 35 KB server, no runtime node_modules).
 
 Per-component setup, API contracts, and deployment lives under [`docs/`](docs/). High-level pointers:
 
@@ -13,6 +14,7 @@ Per-component setup, API contracts, and deployment lives under [`docs/`](docs/).
 - [`docs/backend_gpu.md`](docs/backend_gpu.md) — gemlite GPU arm + deploy notes.
 - [`docs/cpu-backend.md`](docs/cpu-backend.md) — CPU-only backend: on-the-fly dequant, stage eviction, timings.
 - [`docs/frontend.md`](docs/frontend.md) — Next.js client.
+- [`docs/frontend-lite.md`](docs/frontend-lite.md) — lightweight Vite + React + Hono client, footprint comparison and options considered.
 
 Contributor workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md). License: Apache 2.0 (see [`LICENSE`](LICENSE), [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md)).
 

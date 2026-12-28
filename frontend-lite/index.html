@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="light h-full antialiased">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bonsai</title>
+    <meta name="description" content="Bonsai — an on-device image-generation studio." />
+    <meta property="og:title" content="Bonsai" />
+    <meta property="og:description" content="Bonsai — an on-device image-generation studio." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Bonsai" />
+    <meta name="twitter:description" content="Bonsai — an on-device image-generation studio." />
+    <link rel="icon" href="/brand/bonsai-icon-horizontal-dark.svg" />
+    <link rel="apple-touch-icon" href="/apple-icon.png" />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem("bonsai-theme");
+          var root = document.documentElement;
+          root.classList.remove("light", "dark");
+          root.classList.add(theme === "dark" ? "dark" : "light");
+        } catch (e) {
+          document.documentElement.classList.add("light");
+        }
+      })();
+    </script>
+  </head>
+  <body class="min-h-full text-foreground">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -12,13 +12,14 @@ NODE_TARBALL="node-v${NODE_VERSION}-linux-x64.tar.xz"
 NODE_URL="https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TARBALL}"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/image-studio-deb.XXXXXX")"
 
-echo "==> Building frontend (standalone) in $ROOT/frontend"
-cd "$ROOT/frontend"
+echo "==> Building lightweight frontend (Vite + React + Hono) in $ROOT/frontend-lite"
+cd "$ROOT/frontend-lite"
 npm ci
 npm run build
 
 echo "==> Staging package in $STAGE"
-mkdir -p "$STAGE/opt/image-studio/app" \
+mkdir -p "$STAGE/opt/image-studio/dist" \
+         "$STAGE/opt/image-studio/server" \
          "$STAGE/opt/image-studio/node" \
          "$STAGE/opt/image-studio/bin" \
          "$STAGE/usr/bin" \
@@ -28,17 +29,18 @@ mkdir -p "$STAGE/opt/image-studio/app" \
          "$STAGE/etc/default" \
          "$STAGE/DEBIAN"
 
-cp -a "$ROOT/frontend/.next/standalone/." "$STAGE/opt/image-studio/app/"
-mkdir -p "$STAGE/opt/image-studio/app/.next"
-cp -a "$ROOT/frontend/.next/static" "$STAGE/opt/image-studio/app/.next/static"
-cp -a "$ROOT/frontend/public" "$STAGE/opt/image-studio/app/public"
+cp -a "$ROOT/frontend-lite/dist/." "$STAGE/opt/image-studio/dist/"
+cp -a "$ROOT/frontend-lite/dist-server/index.mjs" "$STAGE/opt/image-studio/server/index.mjs"
 
-echo "==> Bundling Node ${NODE_VERSION}"
-mkdir -p "$NODE_CACHE"
+echo "==> Bundling Node ${NODE_VERSION} runtime binary"
+mkdir -p "$NODE_CACHE" "$STAGE/opt/image-studio/node/bin"
 if [ ! -f "$NODE_CACHE/$NODE_TARBALL" ]; then
   curl -fsSL "$NODE_URL" -o "$NODE_CACHE/$NODE_TARBALL"
 fi
-tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1
+# Only the node binary + license are needed: the Hono server is pre-bundled into
+# one .mjs file, so npm/corepack/headers stay out of the package (~80 MB saved).
+tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1 --wildcards '*/bin/node'
+tar -xJf "$NODE_CACHE/$NODE_TARBALL" -C "$STAGE/opt/image-studio/node" --strip-components=1 --wildcards '*/LICENSE'
 
 echo "==> Copying backend source and docs"
 cp -a "$ROOT/backend" "$STAGE/opt/image-studio/backend"

@@ -5,6 +5,8 @@ cat <<'EOF'
 Prism Image Studio backend setup
 
 The generation backend requires one of:
+  - the CPU-only backend in /opt/image-studio/backend_cpu (x86-64, Python +
+    torch, ~3.9 GB checkpoint), or
   - Apple Silicon macOS with MLX and the PrismML mflux/mlx packages, or
   - an NVIDIA CUDA GPU host for backend_gpu/.
 
@@ -16,5 +18,5 @@ To generate images:
   2. Set NEXT_PUBLIC_BACKEND_URL in /etc/default/image-studio to its URL.
   3. Restart the UI: sudo systemctl restart image-studio.service
 
-Backend source: /opt/image-studio/backend and /opt/image-studio/backend_gpu
+Backend source: /opt/image-studio/backend, /opt/image-studio/backend_gpu and /opt/image-studio/backend_cpu
 EOF
